@@ -1,0 +1,19 @@
+# Codex Usage Monitor for Windows
+
+CodexStrip is an unofficial Windows system tray and floating widget for OpenAI Codex. Track 5-hour and weekly quota, context window usage, and reset time. Click the widget to search and open recent local chats.
+
+## Codex 用量监控悬浮球
+
+Windows 托盘和悬浮球工具，中文界面。上半圈显示 5 小时剩余额度，下半圈显示上下文占用估算。水位代表距离重置还有多久，悬停显示倒计时。右键查看周额度、切换样式或锁定会话。
+
+[下载 Windows 版 / Download](https://github.com/sailingZ/codex-usage-monitor-windows/releases/latest) · [安装 .NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+
+解压后保留全部文件，运行 `CodexStrip.exe`。左键拖动，滚轮缩放，单击切换聊天。双击托盘图标可隐藏或显示悬浮球。
+
+## Run or build
+
+Install the .NET 8 Desktop Runtime on Windows, extract the ZIP to a writable folder and run `CodexStrip.exe`. The UI is in Chinese. To build from source with the .NET 8 SDK, run `dotnet publish -c Release`.
+
+Reads local Codex session logs and the chat index under `CODEX_HOME` or `~/.codex`. Recent chats open through `codex://threads/` links. No API key required. Display preferences are stored beside the executable in `orb.json`.
+
+数据来自本机日志，每 3 秒检查一次。自动识别按日志活动判断，可能与当前打开的聊天不同。额度快照可能滞后，缺失时显示占位符。软件本身不上传聊天记录。与 OpenAI 无官方关联。

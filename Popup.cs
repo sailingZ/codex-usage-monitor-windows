@@ -89,7 +89,31 @@ sealed class SettingsBox : Popup
     readonly Button[] styles = new Button[3];
     readonly string[] keys = { "quiet", "balanced", "classic" };
     readonly Label status, chat; readonly Button auto, locked; readonly string[] stats = new string[3]; readonly Font number = new("Segoe UI", 23, FontStyle.Bold, GraphicsUnit.Pixel);
-    readonly Button show;
+    readonly Button show, startup;
+    readonly LoginShortcut login = new();
+    void ReadStartup()
+    {
+        try
+        {
+            bool on = login.Enabled();
+            bool blocked = on && login.Blocked();
+            startup.Text = blocked ? "系统已禁用" : on ? "开机自启 · 开" : "开机自启 · 关";
+            Mark(startup, on && !blocked);
+        }
+        catch { startup.Text = "自启状态未知"; Mark(startup, false); }
+    }
+    void ToggleStartup()
+    {
+        try
+        {
+            if (login.Enabled() && login.Blocked())
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }); return;
+            }
+            login.Toggle(); ReadStartup();
+        }
+        catch (Exception ex) { MessageBox.Show("无法更改开机自启。" + Environment.NewLine + ex.Message, "CodexStrip"); }
+    }
     Button ActionButton(string text, int x, int y, int w, int h, Action run)
     {
         var b = new SoftButton { Text = text, FlatStyle = FlatStyle.Flat, BackColor = Surface, UseVisualStyleBackColor = false, ForeColor = ForeColor, Font = small, Bounds = new Rectangle(x, y, w, h), Cursor = Cursors.Hand, TabStop = false };
@@ -122,7 +146,7 @@ sealed class SettingsBox : Popup
         auto = ActionButton("自动识别", 14, 174, 162, 33, () => { SetMode(false); follow(); });
         locked = ActionButton("选择并锁定  ›", 184, 174, 162, 33, () => { Dismiss(); choose(); });
         SetMode(pinned);
-        Caption("悬浮球样式", 15, 220, 132, 28, Muted, small);
+        Caption("悬浮球样式", 15, 220, 95, 28, Muted, small); startup = ActionButton("", 116, 220, 110, 28, ToggleStartup); ReadStartup();
         show = ActionButton("", 234, 220, 112, 28, () => { orb.Toggle(); Sync(); });
         string[] labels = { "低调", "均衡", "经典" };
         for (int i = 0; i < 3; i++) { int j = i; styles[i] = ActionButton(labels[i], 14 + i * 113, 254, 106, 33, () => { orb.ChooseStyle(keys[j]); Sync(); }); }
@@ -152,5 +176,3 @@ sealed class SettingsBox : Popup
     }
     protected override void Dispose(bool disposing) { if (disposing) number.Dispose(); base.Dispose(disposing); }
 }
-
-

@@ -20,4 +20,8 @@ Right-click the widget or tray icon and select **开机自启** to toggle launch
 
 Reads local Codex session logs and the chat index under `CODEX_HOME` or `~/.codex`. Recent chats open through `codex://threads/` links. No API key required. Display preferences are stored beside the executable in `orb.json`.
 
-数据来自本机日志，每 3 秒检查一次。自动识别按日志活动判断，可能与当前打开的聊天不同。额度快照可能滞后，缺失时显示占位符。软件本身不上传聊天记录。与 OpenAI 无官方关联。
+## 额度刷新 / Quota refresh
+
+每 3 秒检查一次本地日志。点击「刷新」、额度重置或数据超过 5 分钟未更新时，工具会通过已登录的 Codex 查询账户额度。面板显示数据来源和时间。查询失败时保留可用的本地记录或缓存，过期额度显示为 `--`。上下文仍按最近一次请求估算，自动识别的会话可能与当前打开的聊天不同。
+
+CodexStrip checks local logs every 3 seconds. Manual refresh, quota expiry or 5 minutes without fresh data triggers a network quota check through the signed-in Codex app server (`account/rateLimits/read`). This requires `codex.exe` under `%LOCALAPPDATA%\OpenAI\Codex\bin`. If unavailable, the app uses local or cached data. The quota request does not include chat content.

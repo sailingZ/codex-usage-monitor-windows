@@ -127,6 +127,12 @@ sealed class SettingsBox : Popup
         Mark(auto, !pinned); Mark(locked, pinned);
         auto.FlatAppearance.MouseOverBackColor = pinned ? Surface : Active;
     }
+    readonly Label stamp;
+    readonly Button reload;
+    public void RefreshStatus(string text, bool running)
+    {
+        stamp.Text = text; reload.Text = running ? "刷新中…" : "刷新"; reload.Enabled = !running;
+    }
     public void UpdateMonitor(string[] data, string name, bool pinned)
     {
         SetMode(pinned); chat.Text = name;
@@ -151,7 +157,7 @@ sealed class SettingsBox : Popup
         string[] labels = { "低调", "均衡", "经典" };
         for (int i = 0; i < 3; i++) { int j = i; styles[i] = ActionButton(labels[i], 14 + i * 113, 254, 106, 33, () => { orb.ChooseStyle(keys[j]); Sync(); }); }
         Caption("在悬浮球上滚动鼠标滚轮即可缩放", 15, 291, 330, 26, Muted, small);
-        ActionButton("刷新", 14, 328, 162, 34, () => { Dismiss(); refresh(); });
+        stamp = Caption("", 117, 8, 148, 28, Muted, small, ContentAlignment.MiddleCenter); reload = ActionButton("刷新", 14, 328, 162, 34, refresh);
         ActionButton("退出", 184, 328, 162, 34, () => { Dismiss(); quit(); });
         Sync();
     }

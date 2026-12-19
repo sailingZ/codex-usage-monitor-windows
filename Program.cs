@@ -43,7 +43,7 @@ class Strip : ApplicationContext
         {
             recent = new RecentBox(names.Select(k => new ChatRow(k.Key, k.Value, "")).ToList(), shown, SelectThread, true);
             recent.OpenAt(anchor);
-        }, RefreshData, ExitThread);
+        }, () => RefreshData(true), ExitThread); settings.RefreshStatus(syncStatus, fetching);
         settings.OpenAt(anchor);
     }
     RecentBox recent;
@@ -118,7 +118,7 @@ class Strip : ApplicationContext
         if (x.TryGetProperty("resets_at", out var e) && e.ValueKind == JsonValueKind.Number && e.GetInt64() <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return "--";
         return $"{Math.Clamp(100 - u.GetDouble(), 0, 100):0}%";
     }
-    (string[], string, string, Dictionary<string, string>, long) Read(string selected)
+    (string[], string, string, Dictionary<string, string>, long, DateTimeOffset) Read(string selected)
     {
         var titles = Titles(); var choices = new Dictionary<string, string>();
         var v = new[] { "--", "--", "--" }; string info = "等待该对话的用量记录", quotaInfo = "", id = selected;
@@ -170,22 +170,62 @@ class Strip : ApplicationContext
             }
             catch (IOException) { }
         }
-        return (v, info + quotaInfo, id, choices, reset);
+        return (v, info + quotaInfo, id, choices, reset, latest);
     }
-    async void RefreshData()
+    QuotaSnapshot online;
+    DateTimeOffset retryAfter = DateTimeOffset.MinValue;
+    bool pending, fetching, offline;
+    string syncStatus = "正在读取";
+    long checkedReset;
+    void Status(string text, bool running)
     {
-        if (busy) return; busy = true; var selected = pin;
+        syncStatus = text; fetching = running;
+        if (settings is { IsDisposed: false, Visible: true }) settings.RefreshStatus(text, running);
+    }
+    async void RefreshData(bool force = false)
+    {
+        if (closed) return;
+        if (busy) { pending |= force && !fetching; return; }
+        busy = true; var selected = pin;
         try
         {
-            var (v, s, id, choices, reset) = await Task.Run(() => Read(selected)); if (closed || selected != pin) return;
-            names = choices; shown = id; title = names.GetValueOrDefault(id, "暂无对话"); values = v; if (settings is { IsDisposed: false, Visible: true }) settings.UpdateMonitor(v, title, pin != "");
+            if (force) Status("查询额度中", true);
+            var (v, s, id, choices, reset, latest) = await Task.Run(() => Read(selected));
+            if (closed) return;
+            var now = DateTimeOffset.UtcNow;
+            var newest = online != null && online.At >= latest ? online.At : latest;
+            long boundary = online != null && online.At >= latest ? online.Reset : reset;
+            bool expired = boundary > 0 && boundary <= now.ToUnixTimeSeconds();
+            if (force || (expired && checkedReset != boundary) || (now >= retryAfter && (expired || now - newest >= TimeSpan.FromMinutes(5) || newest == latest && v[1] == "--")))
+            {
+                if (expired) checkedReset = boundary;
+                Status("查询额度中", true);
+                try { online = await Task.Run(QuotaSnapshot.Fetch); offline = false; }
+                catch { offline = true; }
+                retryAfter = DateTimeOffset.UtcNow.AddSeconds(offline ? 60 : 5);
+            }
+            if (closed) return;
+            bool live = online != null && online.At >= latest;
+            if (live)
+            {
+                var t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                reset = online.Reset;
+                v[1] = reset > 0 && reset <= t ? "--" : online.Five;
+                v[2] = online.WeekReset > 0 && online.WeekReset <= t ? "--" : online.Week;
+            }
+            var at = live ? online.At : latest;
+            string stamp = at == DateTimeOffset.MinValue ? "暂无记录" : at.LocalDateTime.ToString(at.LocalDateTime.Date == DateTime.Today ? "HH:mm:ss" : "MM-dd HH:mm");
+            Status((offline ? "查询失败 · " : live ? "账户 · " : "日志 · ") + stamp, false);
+            if (selected != pin) return;
+            names = choices; shown = id; title = names.GetValueOrDefault(id, "暂无对话"); values = v;
+            if (settings is { IsDisposed: false, Visible: true }) settings.UpdateMonitor(v, title, pin != "");
             var mode = selected == "" ? "自动识别" : "已锁定";
             SetIcon(v[1], v[0]);
-            string shortTitle = title.Length > 48 ? title[..47] + "…" : title;
-            var hint = $"Codex  上半圈 · 5 小时剩余 {v[1]}\n下半圈 · 上下文 {v[0]}    周余 {v[2]}\n{mode} · {shortTitle}";
+            string shortTitle = title.Length > 40 ? title[..40] + "…" : title;
+            var hint = $"Codex  上半圈 · 5 小时剩余 {v[1]}\n下半圈 · 上下文 {v[0]}    周余 {v[2]}\n{mode} · {shortTitle}\n{syncStatus}";
             orb.UpdateValues(v[1], v[0], hint, reset); if (hint != tray.Text) tray.Text = hint;
         }
-        catch (Exception) { if (!closed) { tray.Text = "Codex · 无法读取本地日志"; orb.UpdateValues("--", "--", tray.Text); SetIcon("--", "--"); } }
-        finally { busy = false; if (!closed && selected != pin) RefreshData(); }
+        catch (Exception) { if (!closed) Status("读取失败，请重试", false); }
+        finally { busy = false; if (!closed && (pending || selected != pin)) { bool next = pending; pending = false; RefreshData(next); } }
     }
 }

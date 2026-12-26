@@ -42,6 +42,8 @@ Use the mouse wheel over the widget or settings panel to resize each independent
 
 ## 额度刷新 / Quota refresh
 
-每 3 秒检查一次本地日志。点击「刷新」、额度重置或数据超过 5 分钟未更新时，工具会通过已登录的 Codex 查询账户额度。面板显示数据来源和时间。查询失败时保留可用的本地记录或缓存，过期额度显示为 `--`。上下文仍按最近一次请求估算，自动识别的会话可能与当前打开的聊天不同。
+每 3 秒检查一次本地日志。点击「刷新」、额度重置或数据超过 5 分钟未更新时，工具会通过已登录的 Codex 查询账户额度。面板显示数据来源和时间。查询失败时保留可用的本地记录或缓存，过期额度显示为 `--`。自动模式按 Codex 索引中的用户会话活动时间选择，排除后台审核和子代理。索引不可用时按日志来源和事件时间识别。它无法直接读取前台标签页，多个会话同时运行时可右键「选择并锁定」固定目标。
+
+上下文按最近一次用量记录的总 token 数除以上下文窗口估算，不累加历史请求。压缩完成后，在新用量记录写入前显示 `--`。
 
 CodexStrip checks local logs every 3 seconds. Manual refresh, quota expiry or 5 minutes without fresh data triggers a network quota check through the signed-in Codex app server (`account/rateLimits/read`). This requires `codex.exe` under `%LOCALAPPDATA%\OpenAI\Codex\bin`. If unavailable, the app uses local or cached data. The quota request does not include chat content.

@@ -206,7 +206,7 @@ sealed class SettingsBox : ZoomPopup
     static void Mark(Button b, bool on) { b.ForeColor = on ? Mint : Color.WhiteSmoke; b.BackColor = on ? Active : Surface; }
     void SetMode(bool pinned)
     {
-        status.Text = pinned ? "已锁定" : "监控中";
+        status.Text = pinned ? "已锁定" : "自动";
         Mark(auto, !pinned); Mark(locked, pinned);
         auto.FlatAppearance.MouseOverBackColor = pinned ? Surface : Active;
     }
@@ -258,7 +258,7 @@ sealed class SettingsBox : ZoomPopup
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e); var g = e.Graphics;
-        string[] labels = { "5 小时剩余", "上下文占用", "本周剩余" };
+        string[] labels = { "5 小时剩余", "上下文估算", "本周剩余" };
         var align = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
         for (int i = 0; i < 3; i++)
         {

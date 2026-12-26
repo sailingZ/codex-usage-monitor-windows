@@ -24,7 +24,7 @@ record QuotaSnapshot(DateTimeOffset At, string Five, string Week, long Reset, lo
         try
         {
             var writer = proc.StandardInput; writer.AutoFlush = true;
-            await writer.WriteLineAsync("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"codexstrip","title":"CodexStrip","version":"1.3.0"}}}""");
+            await writer.WriteLineAsync("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"codexstrip","title":"CodexStrip","version":"1.3.1"}}}""");
             while (await proc.StandardOutput.ReadLineAsync(timeout.Token) is string line)
             {
                 using var doc = JsonDocument.Parse(line); var msg = doc.RootElement;

@@ -9,24 +9,35 @@ static class History
     [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] static extern int sqlite3_finalize(IntPtr st);
     [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] static extern int sqlite3_close(IntPtr db);
     public static string Link(string id) => "codex://threads/" + Guid.ParseExact(id, "D").ToString("D");
+    // null means the index could not be read. An empty result is authoritative.
     public static List<ChatRow> Load(string path)
     {
         var rows = new List<ChatRow>(); IntPtr db = 0, st = 0;
         try
         {
-            if (sqlite3_open_v2(Path.GetFullPath(path), out db, 1, 0) != 0) return rows;
-            const string sql = "SELECT id,substr(coalesce(nullif(trim(name),''),title,''),1,160),updated_at FROM threads WHERE archived=0 AND source IN ('vscode','cli','appServer') AND agent_role IS NULL AND attached_thread_parent_id IS NULL ORDER BY updated_at DESC LIMIT 200";
-            if (sqlite3_prepare_v2(db, sql, -1, out st, 0) != 0) return rows;
+            if (sqlite3_open_v2(Path.GetFullPath(path), out db, 1, 0) != 0) return null;
+            const string sql = """
+                SELECT id, substr(coalesce(nullif(trim(name),''),title,''),1,160),
+                       coalesce(recency_at,updated_at)
+                FROM threads
+                WHERE archived=0 AND source IN ('vscode','cli','appServer')
+                  AND (thread_source='user' OR thread_source IS NULL)
+                  AND agent_role IS NULL AND attached_thread_parent_id IS NULL
+                ORDER BY coalesce(recency_at_ms,recency_at*1000,updated_at_ms,updated_at*1000) DESC, id DESC
+                """;
+            if (sqlite3_prepare_v2(db, sql, -1, out st, 0) != 0) return null;
             string Field(int n) => Marshal.PtrToStringUTF8(sqlite3_column_text(st, n)) ?? "";
-            while (sqlite3_step(st) == 100)
+            int step;
+            while ((step = sqlite3_step(st)) == 100)
             {
                 if (!Guid.TryParseExact(Field(0), "D", out var id)) continue;
                 var title = Field(1).ReplaceLineEndings(" ").Trim();
                 var date = long.TryParse(Field(2), out var t) ? DateTimeOffset.FromUnixTimeSeconds(t).LocalDateTime : DateTime.MinValue;
                 rows.Add(new(id.ToString(), title.Length > 0 ? title : "未命名对话", date.ToString(date.Date == DateTime.Today ? "HH:mm" : "MM/dd")));
             }
+            if (step != 101) return null;
         }
-        catch { }
+        catch { return null; }
         finally { if (st != 0) sqlite3_finalize(st); if (db != 0) sqlite3_close(db); }
         return rows;
     }

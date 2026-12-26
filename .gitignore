@@ -4,6 +4,9 @@ obj/
 *.user
 *.pdb
 orb.json
+plan.txt
+panel-zoom.txt
+recent-zoom.txt
 *.jsonl
 *.sqlite*
 .env*

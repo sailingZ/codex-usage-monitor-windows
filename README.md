@@ -4,7 +4,7 @@ CodexStrip is an unofficial Windows system tray and floating widget for OpenAI C
 
 ## Codex 用量监控悬浮球
 
-Windows 托盘和悬浮球工具，中文界面。上半圈显示 5 小时剩余额度，下半圈显示上下文占用估算。水位代表距离重置还有多久，悬停显示倒计时。右键查看周额度、切换样式或锁定会话。
+Windows 托盘和悬浮球工具，中文界面。右键悬浮球或托盘图标可切换显示模式、查看额度、切换样式或锁定会话。
 
 [下载 Windows 版 / Download](https://github.com/sailingZ/codex-usage-monitor-windows/releases/latest) · [安装 .NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 
@@ -12,13 +12,33 @@ Windows 托盘和悬浮球工具，中文界面。上半圈显示 5 小时剩余
 
 右键悬浮球或托盘图标，点击「开机自启」即可切换。绿色表示已开启。更换安装目录前请先关闭自启，再从新位置重新启用。
 
+## 额度显示模式
+
+| 模式 | 上半圈和托盘上半部 | 水位和悬停倒计时 |
+| --- | --- | --- |
+| Pro（默认） | 本周剩余额度 | 距离周额度重置的时间 |
+| Plus | 5 小时剩余额度 | 距离 5 小时额度重置的时间 |
+
+下半圈始终显示当前会话的上下文占用估算。模式只改变显示方式，不会切换账号或订阅。实际可用的额度窗口由 Codex 返回。若只有周额度，请选 Pro。缺失或过期的额度显示为 `--`。
+
+## 滚轮缩放
+
+- 在悬浮球上滚动，调整悬浮球大小。
+- 在右键面板上滚动，缩放文字、按钮和整个面板。
+- 在「最近聊天」或「选择并锁定监控会话」的标题栏、搜索框上滚动，或在列表上按住 Ctrl 滚动，缩放窗口。列表区域直接滚动可浏览会话。
+
+面板默认 120%，每格调整 10 个百分点，范围 80%–200%，受屏幕可用空间限制。聊天窗口初始跟随面板比例，单独调整后记住自己的比例。
+偏好保存在程序目录下的 `orb.json`、`plan.txt`、`panel-zoom.txt` 和 `recent-zoom.txt`。升级时请先退出旧版，再将新版解压到原目录，保留这些文件。
+
 ## Run or build
 
 Install the .NET 8 Desktop Runtime on Windows, extract the ZIP to a writable folder and run `CodexStrip.exe`. The UI is in Chinese. To build from source with the .NET 8 SDK, run `dotnet publish -c Release`.
 
 Right-click the widget or tray icon and select **开机自启** to toggle launch at Windows sign-in for the current user. Green means enabled. Disable it before moving the app to another folder.
 
-Reads local Codex session logs and the chat index under `CODEX_HOME` or `~/.codex`. Recent chats open through `codex://threads/` links. No API key required. Display preferences are stored beside the executable in `orb.json`.
+Reads local Codex session logs and the chat index under `CODEX_HOME` or `~/.codex`. Recent chats open through `codex://threads/` links. No API key required. In the right-click panel, choose Pro (default) for weekly quota or Plus for the 5-hour window. This changes the upper ring and reset timer only, without changing your subscription. Missing data appears as `--`.
+
+Use the mouse wheel over the widget or settings panel to resize each independently. In recent chats and the session picker, scroll over the header or search box to zoom, or use Ctrl + wheel in the list. The wheel alone scrolls the list. Preferences are saved next to the executable.
 
 ## 额度刷新 / Quota refresh
 

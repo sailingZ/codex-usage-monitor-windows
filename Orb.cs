@@ -124,7 +124,7 @@ sealed class Orb : Form
     }
     internal static int Minutes(long reset, long now)
     {
-        if (reset <= 0 || reset > now + 18000) return -1;
+        if (reset <= 0 || reset > now + (Plan.Pro ? 604800 : 18000)) return -1;
         return (int)((Math.Max(0, reset - now) + 59) / 60);
     }
     int Remaining() => Minutes(resetAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds());

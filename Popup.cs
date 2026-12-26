@@ -28,19 +28,19 @@ sealed class SoftButton : Button
         var g = e.Graphics; g.Clear(Parent.BackColor);
         var c = pressed ? ControlPaint.Dark(BackColor, .1f) : over ? ControlPaint.Light(BackColor, .10f) : BackColor;
         Rounded.Fill(g, c, new RectangleF(.5f, .5f, Width - 1, Height - 1), 8);
-        TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
     }
 }
 class Popup : Form
 {
     protected static readonly Color Bg = Color.FromArgb(31, 34, 39), Surface = Color.FromArgb(46, 51, 58), Line = Color.FromArgb(64, 70, 78), Muted = Color.FromArgb(175, 184, 194), Mint = Color.FromArgb(125, 226, 173), Active = Color.FromArgb(46, 73, 65);
-    protected readonly Font small = new("Microsoft YaHei UI", 9), strong = new("Microsoft YaHei UI", 10, FontStyle.Bold);
+    protected Font small = new("Microsoft YaHei UI", 13, FontStyle.Regular, GraphicsUnit.Pixel), strong = new("Microsoft YaHei UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
     readonly System.Windows.Forms.Timer outside = new() { Interval = 24 };
     bool armed; readonly EdgeLayer edge = new();
     protected Popup()
     {
         FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; ShowInTaskbar = false; TopMost = true; KeyPreview = true; AutoScaleMode = AutoScaleMode.None;
-        DoubleBuffered = true; Font = new Font("Microsoft YaHei UI", 10); BackColor = Bg; ForeColor = Color.WhiteSmoke;
+        DoubleBuffered = true; Font = new Font("Microsoft YaHei UI", 14, FontStyle.Regular, GraphicsUnit.Pixel); BackColor = Bg; ForeColor = Color.WhiteSmoke;
         Deactivate += (_, _) => Dismiss();
         outside.Tick += (_, _) => CheckOutside(Cursor.Position, Control.MouseButtons);
     }
@@ -63,7 +63,11 @@ class Popup : Form
         var area = Screen.FromRectangle(anchor).WorkingArea;
         int x = anchor.Left - Width - 9; if (x < area.Left) x = anchor.Right + 9;
         Location = new Point(Math.Clamp(x, area.Left, Math.Max(area.Left, area.Right - Width)), Math.Clamp(anchor.Bottom - Height, area.Top, Math.Max(area.Top, area.Bottom - Height)));
-        armed = Control.MouseButtons == MouseButtons.None; Show(); Activate(); if (!IsDisposed) { try { edge.Attach(this, Bg, Line); } catch (System.ComponentModel.Win32Exception) { edge.Dispose(); using var fallback = Rounded.Path(ClientRectangle, 15); Region = new Region(fallback); } if (!IsDisposed) outside.Start(); }
+        armed = Control.MouseButtons == MouseButtons.None; Show(); Activate(); if (!IsDisposed) { RefreshEdge(); if (!IsDisposed) outside.Start(); }
+    }
+    protected void RefreshEdge()
+    {
+        edge.Dispose(); try { edge.Attach(this, Bg, Line); } catch (System.ComponentModel.Win32Exception) { edge.Dispose(); using var fallback = Rounded.Path(ClientRectangle, 15); Region = new Region(fallback); }
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -76,19 +80,98 @@ class Popup : Form
     }
     protected void Header(string title)
     {
-        using var shape = Rounded.Path(Rectangle.Inflate(ClientRectangle, -2, -2), 13); Region = new Region(shape); Text = title; Caption(title, 16, 8, Width - 120, 28, ForeColor, strong);
+        using var shape = Rounded.Path(Rectangle.Inflate(ClientRectangle, -2, -2), 13); Region = new Region(shape); Text = title; Caption(title, 12, 8, Width == 390 ? 161 : 110, 28, ForeColor, strong);
         var esc = Caption("Esc 关闭", Width - 100, 8, 84, 28, Muted, small, ContentAlignment.MiddleRight);
         esc.Cursor = Cursors.Hand; esc.Click += (_, _) => Dismiss();
     }
     protected override void Dispose(bool disposing) { if (disposing) { edge.Dispose(); outside.Dispose(); small.Dispose(); strong.Dispose(); } base.Dispose(disposing); }
 }
 
-sealed class SettingsBox : Popup
+abstract class ZoomPopup : Popup, IMessageFilter
+{
+    Size design;
+    string zoomFile;
+    protected virtual void ZoomChanged() {}
+    protected virtual bool ScrollList(Point local, int steps, bool ctrl) => false;
+    protected void SetupZoom(string filename)
+    {
+        design = ClientSize;
+        zoomFile = Path.Combine(AppContext.BaseDirectory, filename);
+        layout = Controls.Cast<Control>().Select(c => (c, c.Bounds, c.Font.Bold)).ToArray();
+    }
+    (Control control, Rectangle bounds, bool bold)[] layout;
+    protected int ZoomPercent => zoom;
+    int zoom = 100, wheel;
+    protected float ScaleFactor => zoom / 100f;
+    protected int Px(float n) => (int)Math.Round(n * ScaleFactor);
+    protected Rectangle Box(float x, float y, float w, float h) => Rectangle.FromLTRB(Px(x), Px(y), Px(x+w), Px(y+h));
+    public override void OpenAt(Rectangle anchor)
+    {
+        int initial = 120;
+        var source = File.Exists(zoomFile) ? zoomFile : Path.Combine(AppContext.BaseDirectory, "panel-zoom.txt");
+        try { if (int.TryParse(File.ReadAllText(source), out int saved)) initial = saved; }
+        catch (IOException) {} catch (UnauthorizedAccessException) {}
+        ResizePanel(initial, Screen.FromRectangle(anchor).WorkingArea, Point.Empty);
+        base.OpenAt(anchor);
+        if (!IsDisposed) Application.AddMessageFilter(this);
+    }
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg != 0x20A || !Visible) return false;
+        var pt = new Point(unchecked((int)m.LParam.ToInt64()));
+        if (!Bounds.Contains(pt)) return false;
+        wheel += unchecked((short)(m.WParam.ToInt64() >> 16));
+        int steps = wheel / 120;
+        wheel %= 120;
+        if (steps == 0 || ScrollList(PointToClient(pt), steps, (m.WParam.ToInt64() & 8) != 0)) return true;
+        ResizePanel(zoom + steps * 10, Screen.FromPoint(pt).WorkingArea, pt);
+        return true;
+    }
+    void ResizePanel(int requested, Rectangle area, Point pt)
+    {
+        int max = Math.Min(200, Math.Min(area.Width * 100 / design.Width, area.Height * 100 / design.Height));
+        int next = Math.Clamp(requested, Math.Min(80, max), max);
+        if (zoom == next) return;
+        float ratio = (float)next / zoom;
+        zoom = next;
+        int w = Px(design.Width), h = Px(design.Height);
+        int x = Math.Clamp(pt.X - (int)Math.Round((pt.X - Left)*ratio), area.Left, area.Right-w);
+        int y = Math.Clamp(pt.Y - (int)Math.Round((pt.Y - Top)*ratio), area.Top, area.Bottom-h);
+        SuspendLayout();
+        var old = new[] {small, strong, Font};
+        Font Scaled(Font f, int size) => new Font(f.FontFamily, size * ScaleFactor, f.Style, GraphicsUnit.Pixel);
+        small = Scaled(small,13); strong = Scaled(strong,15);
+        Font = Scaled(Font,14);
+        Bounds = new Rectangle(x,y,w,h);
+        foreach (var (c,b,bold) in layout)
+        {
+            if (c is not Panel) c.Font = bold ? strong : small;
+            c.Bounds = Box(b.X,b.Y,b.Width,b.Height);
+        }
+        ZoomChanged();
+        using var shape = Rounded.Path(Rectangle.Inflate(ClientRectangle,-2,-2),13);
+        Region = new Region(shape);
+        ResumeLayout(false);
+        foreach (var font in old) font.Dispose();
+        Invalidate(true);
+        if (!Visible) return;
+        RefreshEdge();
+        try { File.WriteAllText(zoomFile, zoom.ToString()); }
+        catch (IOException) {} catch (UnauthorizedAccessException) {}
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { Application.RemoveMessageFilter(this); Font.Dispose(); }
+        base.Dispose(disposing);
+    }
+}
+
+sealed class SettingsBox : ZoomPopup
 {
     readonly Orb orb;
     readonly Button[] styles = new Button[3];
     readonly string[] keys = { "quiet", "balanced", "classic" };
-    readonly Label status, chat; readonly Button auto, locked; readonly string[] stats = new string[3]; readonly Font number = new("Segoe UI", 23, FontStyle.Bold, GraphicsUnit.Pixel);
+    readonly Label status, chat; readonly Button auto, locked; readonly string[] stats = new string[3]; Font number = new("Segoe UI", 23, FontStyle.Bold, GraphicsUnit.Pixel);
     readonly Button show, startup;
     readonly LoginShortcut login = new();
     void ReadStartup()
@@ -136,7 +219,7 @@ sealed class SettingsBox : Popup
     public void UpdateMonitor(string[] data, string name, bool pinned)
     {
         SetMode(pinned); chat.Text = name;
-        if (stats[0] != data[1] || stats[1] != data[0] || stats[2] != data[2]) { stats[0] = data[1]; stats[1] = data[0]; stats[2] = data[2]; Invalidate(new Rectangle(10, 41, 340, 94)); }
+        if (stats[0] != data[1] || stats[1] != data[0] || stats[2] != data[2]) { stats[0] = data[1]; stats[1] = data[0]; stats[2] = data[2]; Invalidate(Box(10, 41, 340, 94)); }
     }
     void Sync()
     {
@@ -156,10 +239,21 @@ sealed class SettingsBox : Popup
         show = ActionButton("", 234, 220, 112, 28, () => { orb.Toggle(); Sync(); });
         string[] labels = { "低调", "均衡", "经典" };
         for (int i = 0; i < 3; i++) { int j = i; styles[i] = ActionButton(labels[i], 14 + i * 113, 254, 106, 33, () => { orb.ChooseStyle(keys[j]); Sync(); }); }
-        Caption("在悬浮球上滚动鼠标滚轮即可缩放", 15, 291, 330, 26, Muted, small);
-        stamp = Caption("", 117, 8, 148, 28, Muted, small, ContentAlignment.MiddleCenter); reload = ActionButton("刷新", 14, 328, 162, 34, refresh);
+        Button pro = null, plus = null; pro = ActionButton("Pro · 周额度", 14, 292, 162, 26, () => Pick(true));
+        plus = ActionButton("Plus · 5 小时", 184, 292, 162, 26, () => Pick(false));
+        void Highlight() { Mark(pro, Plan.Pro); Mark(plus, !Plan.Pro); Invalidate(); }
+        void Pick(bool value) { if (Plan.Pro != value) { Plan.Select(value); Highlight(); refresh(); } }
+        Highlight();
+        stamp = Caption("", 122, 8, 138, 28, Muted, small, ContentAlignment.MiddleCenter); reload = ActionButton("刷新", 14, 328, 162, 34, refresh);
         ActionButton("退出", 184, 328, 162, 34, () => { Dismiss(); quit(); });
         Sync();
+        SetupZoom("panel-zoom.txt");
+    }
+    protected override void ZoomChanged()
+    {
+        var old = number;
+        number = new Font(old.FontFamily, 23 * ScaleFactor, old.Style, GraphicsUnit.Pixel);
+        old.Dispose();
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -168,17 +262,17 @@ sealed class SettingsBox : Popup
         var align = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
         for (int i = 0; i < 3; i++)
         {
-            int x = 14 + 113 * i;
+            int x = 14 + 113 * (Plan.Pro ? 2 - i : i);
             bool known = int.TryParse(stats[i]?.TrimEnd('%'), out int pct);
-            Color accent = i == 0 ? Mint : i == 1 ? Color.FromArgb(151, 201, 255) : Color.FromArgb(198, 181, 255);
-            if (known && i == 0 && pct < 30) accent = pct < 10 ? Color.Salmon : Color.FromArgb(255, 193, 91);
-            Rounded.Fill(g, i == 0 ? Color.FromArgb(38, 58, 53) : Color.FromArgb(43, 48, 56), new RectangleF(x, 43, 106, 90), 11);
-            TextRenderer.DrawText(g, labels[i], Font, new Rectangle(x, 49, 106, 23), Color.FromArgb(215, 221, 228), align);
-            TextRenderer.DrawText(g, stats[i] ?? "--", number, new Rectangle(x, 72, 106, 35), accent, align);
-            Rounded.Fill(g, Color.FromArgb(68, 76, 84), new RectangleF(x + 12, 114, 82, 5), 2.5f);
-            if (known && pct > 0) Rounded.Fill(g, accent, new RectangleF(x + 12, 114, Math.Max(2, 82 * pct / 100f), 5), 2.5f);
+            Color accent = i == (Plan.Pro ? 2 : 0) ? Mint : i == 1 ? Color.FromArgb(151, 201, 255) : Color.FromArgb(198, 181, 255);
+            if (known && i == (Plan.Pro ? 2 : 0) && pct < 30) accent = pct < 10 ? Color.Salmon : Color.FromArgb(255, 193, 91);
+            Rounded.Fill(g, i == (Plan.Pro ? 2 : 0) ? Color.FromArgb(38, 58, 53) : Color.FromArgb(43, 48, 56), Box(x, 43, 106, 90), 11 * ScaleFactor);
+            TextRenderer.DrawText(g, labels[i], Font, Box(x, 49, 106, 23), Color.FromArgb(215, 221, 228), align);
+            TextRenderer.DrawText(g, stats[i] ?? "--", number, Box(x, 72, 106, 35), accent, align);
+            Rounded.Fill(g, Color.FromArgb(68, 76, 84), Box(x + 12, 114, 82, 5), 2.5f * ScaleFactor);
+            if (known && pct > 0) Rounded.Fill(g, accent, Box(x + 12, 114, Math.Max(2, 82 * pct / 100f), 5), 2.5f * ScaleFactor);
         }
-        using var line = new Pen(Line); g.DrawLine(line, 15, 320, 345, 320);
+        using var line = new Pen(Line); g.DrawLine(line, Px(15), Px(320), Px(345), Px(320));
     }
-    protected override void Dispose(bool disposing) { if (disposing) number.Dispose(); base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { number.Dispose(); } base.Dispose(disposing); }
 }

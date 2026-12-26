@@ -1,6 +1,17 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+static class Plan
+{
+    static readonly string path = Path.Combine(AppContext.BaseDirectory, "plan.txt");
+    public static bool Pro { get; private set; } = Load();
+    static bool Load() { try { return File.ReadAllText(path).Trim() != "Plus"; } catch (IOException) { return true; } catch (UnauthorizedAccessException) { return true; } }
+    public static void Select(bool pro)
+    {
+        try { File.WriteAllText(path, pro ? "Pro" : "Plus"); Pro = pro; }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "无法保存模式"); }
+    }
+}
 class Strip : ApplicationContext
 {
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
@@ -106,10 +117,10 @@ class Strip : ApplicationContext
         try { using var icon = Icon.FromHandle(h); var prev = tray.Icon; tray.Icon = (Icon)icon.Clone(); prev?.Dispose(); last = key; }
         finally { DestroyIcon(h); }
     }
-    static long ResetTime(JsonElement q)
+    static long ResetTime(JsonElement q, string key, int duration)
     {
-        if (!q.TryGetProperty("primary", out var w) || w.ValueKind != JsonValueKind.Object) return 0;
-        if (w.TryGetProperty("window_minutes", out var length) && length.ValueKind == JsonValueKind.Number && length.GetInt32() != 300) return 0;
+        if (!q.TryGetProperty(key, out var w) || w.ValueKind != JsonValueKind.Object) return 0;
+        if (w.TryGetProperty("window_minutes", out var length) && length.ValueKind == JsonValueKind.Number && length.GetInt32() != duration) return 0;
         return w.TryGetProperty("resets_at", out var r) && r.ValueKind == JsonValueKind.Number && r.TryGetInt64(out long t) ? t : 0;
     }
     static string Quota(JsonElement q, string k)
@@ -118,11 +129,11 @@ class Strip : ApplicationContext
         if (x.TryGetProperty("resets_at", out var e) && e.ValueKind == JsonValueKind.Number && e.GetInt64() <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return "--";
         return $"{Math.Clamp(100 - u.GetDouble(), 0, 100):0}%";
     }
-    (string[], string, string, Dictionary<string, string>, long, DateTimeOffset) Read(string selected)
+    (string[], string, string, Dictionary<string, string>, long, long, DateTimeOffset) Read(string selected)
     {
         var titles = Titles(); var choices = new Dictionary<string, string>();
         var v = new[] { "--", "--", "--" }; string info = "等待该对话的用量记录", quotaInfo = "", id = selected;
-        long reset = 0; DateTimeOffset latest = DateTimeOffset.MinValue;
+        long reset = 0, weekReset = 0; DateTimeOffset latest = DateTimeOffset.MinValue;
         var logs = new DirectoryInfo(root).EnumerateFiles("rollout-*.jsonl", SearchOption.AllDirectories).OrderByDescending(f => f.LastWriteTimeUtc);
         foreach (var f in logs)
         {
@@ -161,7 +172,13 @@ class Strip : ApplicationContext
                         }
                         if (date > latest && p.TryGetProperty("rate_limits", out var q) && q.ValueKind == JsonValueKind.Object && (!q.TryGetProperty("limit_id", out var lid) || lid.GetString() == "codex"))
                         {
-                            reset = ResetTime(q); v[1] = Quota(q, "primary"); v[2] = Quota(q, "secondary"); latest = date; quotaInfo = $"\n5 小时剩余 {v[1]}   每周剩余 {v[2]}\n额度快照 {date.LocalDateTime:MM-dd HH:mm}";
+                            bool weekly = q.TryGetProperty("primary", out var main) && main.ValueKind == JsonValueKind.Object &&
+                                main.TryGetProperty("window_minutes", out var minutes) && minutes.ValueKind == JsonValueKind.Number && minutes.GetInt32() == 10080;
+                            var weekKey = weekly ? "primary" : "secondary";
+                            reset = ResetTime(q, "primary", 300);
+                            weekReset = ResetTime(q, weekKey, 10080);
+                            v[1] = weekly ? "--" : Quota(q, "primary");
+                            v[2] = Quota(q, weekKey); latest = date; quotaInfo = $"\n5 小时剩余 {v[1]}   每周剩余 {v[2]}\n额度快照 {date.LocalDateTime:MM-dd HH:mm}";
                         }
                         if ((key != id || v[0] != "--") && date <= latest) break;
                     }
@@ -170,7 +187,7 @@ class Strip : ApplicationContext
             }
             catch (IOException) { }
         }
-        return (v, info + quotaInfo, id, choices, reset, latest);
+        return (v, info + quotaInfo, id, choices, reset, weekReset, latest);
     }
     QuotaSnapshot online;
     DateTimeOffset retryAfter = DateTimeOffset.MinValue;
@@ -190,13 +207,13 @@ class Strip : ApplicationContext
         try
         {
             if (force) Status("查询额度中", true);
-            var (v, s, id, choices, reset, latest) = await Task.Run(() => Read(selected));
+            var (v, s, id, choices, reset, weekReset, latest) = await Task.Run(() => Read(selected));
             if (closed) return;
             var now = DateTimeOffset.UtcNow;
             var newest = online != null && online.At >= latest ? online.At : latest;
-            long boundary = online != null && online.At >= latest ? online.Reset : reset;
+            long boundary = online != null && online.At >= latest ? (Plan.Pro ? online.WeekReset : online.Reset) : (Plan.Pro ? weekReset : reset);
             bool expired = boundary > 0 && boundary <= now.ToUnixTimeSeconds();
-            if (force || (expired && checkedReset != boundary) || (now >= retryAfter && (expired || now - newest >= TimeSpan.FromMinutes(5) || newest == latest && v[1] == "--")))
+            if (force || (expired && checkedReset != boundary) || (now >= retryAfter && (expired || now - newest >= TimeSpan.FromMinutes(5) || newest == latest && v[1] == "--" && v[2] == "--")))
             {
                 if (expired) checkedReset = boundary;
                 Status("查询额度中", true);
@@ -209,7 +226,7 @@ class Strip : ApplicationContext
             if (live)
             {
                 var t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                reset = online.Reset;
+                reset = online.Reset; weekReset = online.WeekReset;
                 v[1] = reset > 0 && reset <= t ? "--" : online.Five;
                 v[2] = online.WeekReset > 0 && online.WeekReset <= t ? "--" : online.Week;
             }
@@ -220,10 +237,13 @@ class Strip : ApplicationContext
             names = choices; shown = id; title = names.GetValueOrDefault(id, "暂无对话"); values = v;
             if (settings is { IsDisposed: false, Visible: true }) settings.UpdateMonitor(v, title, pin != "");
             var mode = selected == "" ? "自动识别" : "已锁定";
-            SetIcon(v[1], v[0]);
+            string top = Plan.Pro ? v[2] : v[1];
+            string label = Plan.Pro ? "Pro · 本周" : "Plus · 5 小时";
+            string other = Plan.Pro ? $"5 小时剩余 {v[1]}" : $"本周剩余 {v[2]}";
+            SetIcon(top, v[0]);
             string shortTitle = title.Length > 40 ? title[..40] + "…" : title;
-            var hint = $"Codex  上半圈 · 5 小时剩余 {v[1]}\n下半圈 · 上下文 {v[0]}    周余 {v[2]}\n{mode} · {shortTitle}\n{syncStatus}";
-            orb.UpdateValues(v[1], v[0], hint, reset); if (hint != tray.Text) tray.Text = hint;
+            var hint = $"Codex  {label}剩余 {top}\n下半圈 · 上下文 {v[0]}    {other}\n{mode} · {shortTitle}\n{syncStatus}";
+            orb.UpdateValues(top, v[0], hint, Plan.Pro ? weekReset : reset); if (hint != tray.Text) tray.Text = hint;
         }
         catch (Exception) { if (!closed) Status("读取失败，请重试", false); }
         finally { busy = false; if (!closed && (pending || selected != pin)) { bool next = pending; pending = false; RefreshData(next); } }

@@ -24,7 +24,7 @@ record QuotaSnapshot(DateTimeOffset At, string Five, string Week, long Reset, lo
         try
         {
             var writer = proc.StandardInput; writer.AutoFlush = true;
-            await writer.WriteLineAsync("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"codexstrip","title":"CodexStrip","version":"1.2.0"}}}""");
+            await writer.WriteLineAsync("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"codexstrip","title":"CodexStrip","version":"1.3.0"}}}""");
             while (await proc.StandardOutput.ReadLineAsync(timeout.Token) is string line)
             {
                 using var doc = JsonDocument.Parse(line); var msg = doc.RootElement;
@@ -60,7 +60,8 @@ record QuotaSnapshot(DateTimeOffset At, string Five, string Week, long Reset, lo
             return ($"{Math.Clamp(100 - w.GetProperty("usedPercent").GetDouble(), 0, 100):0}%", reset);
         }
         var f = ReadWindow("primary", 300); var w = ReadWindow("secondary", 10080);
-        if (f.Item1 == "--") throw new InvalidDataException();
+        if (f.Item1 == "--" && w.Item1 == "--") w = ReadWindow("primary", 10080);
+        if (f.Item1 == "--" && w.Item1 == "--") throw new InvalidDataException();
         return new(at, f.Item1, w.Item1, f.Item2, w.Item2);
     }
 }

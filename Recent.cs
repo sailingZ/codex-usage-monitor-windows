@@ -31,24 +31,26 @@ static class History
         return rows;
     }
 }
-sealed class RecentBox : Popup
+sealed class RecentBox : ZoomPopup
 {
     readonly TextBox search = new() { BorderStyle = BorderStyle.None, PlaceholderText = "搜索聊天标题" };
     readonly List<ChatRow> rows; readonly Action<string> open; readonly string shown;
     readonly List<ChatRow> matches = new();
     const int Y0 = 85, H = 36;
+    readonly Label zoomHint;
+    readonly Panel field = new() { BackColor = Bg, Bounds = new Rectangle(12, 42, 366, 34) };
     readonly int count;
     int top, selected = -1, drag = -1, pressed = -1;
     bool hover;
     int MaxTop => Math.Max(0, matches.Count - count);
-    Rectangle Bar => new(370, Y0, 16, count * H);
+    Rectangle Bar => Box(370, Y0, 16, count * H);
     Rectangle Thumb
     {
         get
         {
-            int h = Math.Max(24, Bar.Height * count / Math.Max(matches.Count, count));
-            int w = hover || drag >= 0 ? 7 : 5;
-            return new Rectangle(378 - w / 2, Y0 + (int)Math.Round((Bar.Height - h) * top / (double)Math.Max(1, MaxTop)), w, h);
+            int h = Math.Max(Px(24), Bar.Height * count / Math.Max(matches.Count, count));
+            int w = Px(hover || drag >= 0 ? 7 : 5);
+            return new Rectangle(Px(378) - w / 2, Bar.Top + (int)Math.Round((Bar.Height - h) * top / (double)Math.Max(1, MaxTop)), w, h);
         }
     }
     public RecentBox(List<ChatRow> all, string current, Action<string> onOpen, bool locking = false)
@@ -56,10 +58,28 @@ sealed class RecentBox : Popup
         rows = all; shown = current; open = onOpen;
         count = Math.Clamp(rows.Count, 2, 5); ClientSize = new Size(390, 98 + H * count);
         Header(locking ? "选择并锁定监控会话" : "最近聊天");
-        var field = new Panel { BackColor = Surface, Bounds = new Rectangle(12, 42, 366, 34) };
-        field.BackColor = Bg; field.Paint += (_, e) => Rounded.Fill(e.Graphics, Surface, new RectangleF(0, 0, field.Width, field.Height), 9); search.Bounds = new Rectangle(10, 6, 346, 24); search.BackColor = Surface; search.ForeColor = ForeColor; field.Controls.Add(search); Controls.Add(field);
+        zoomHint = Caption("", 174, 8, 116, 28, Muted, small, ContentAlignment.MiddleCenter);
+        field.Paint += (_, e) => Rounded.Fill(e.Graphics, Surface, field.ClientRectangle, 9 * ScaleFactor);
+        search.BackColor = Surface; search.ForeColor = ForeColor;
+        field.Controls.Add(search); Controls.Add(field);
         search.TextChanged += (_, _) => Filter(); Filter();
-        search.MouseWheel += (_, e) => ScrollRows(-Math.Sign(e.Delta) * 2);
+        SetupZoom("recent-zoom.txt");
+        ZoomChanged();
+    }
+    protected override void ZoomChanged()
+    {
+        zoomHint.Text = $"滚轮缩放 {ZoomPercent}%";
+        search.Font = Font;
+        search.Bounds = new Rectangle(Px(10), (field.Height - search.PreferredHeight) / 2, field.Width - 2 * Px(10), search.PreferredHeight);
+        pressed = -1;
+        hover = false;
+    }
+    protected override bool ScrollList(Point local, int steps, bool ctrl)
+    {
+        if (drag >= 0) return true;
+        if (ctrl || local.Y < Bar.Top) return false;
+        ScrollRows(-steps * 2);
+        return true;
     }
     void Filter()
     {
@@ -70,22 +90,27 @@ sealed class RecentBox : Popup
     {
         base.OnPaint(e); var g = e.Graphics;
         var fmt = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-        if (matches.Count == 0) TextRenderer.DrawText(g, "没有匹配的聊天", Font, new Rectangle(10, Y0, 370, count * H), Muted, fmt | TextFormatFlags.HorizontalCenter);
+        if (matches.Count == 0) TextRenderer.DrawText(g, "没有匹配的聊天", Font, Box(10, Y0, 370, count * H), Muted, fmt | TextFormatFlags.HorizontalCenter);
         for (int i = 0; i < count && i + top < matches.Count; i++)
         {
             int y = Y0 + i * H; var row = matches[i + top];
-            if (top + i == selected) { Rounded.Fill(g, Active, new RectangleF(9, y + 1, 359, H - 2), 8); }
-            if (row.Id == shown) { using var dot = new SolidBrush(Mint); g.FillEllipse(dot, 15, y + 15, 6, 6); }
-            TextRenderer.DrawText(g, row.Title, Font, new Rectangle(26, y, 281, H), ForeColor, fmt);
-            TextRenderer.DrawText(g, row.Time, small, new Rectangle(308, y, 56, H), Muted, fmt | TextFormatFlags.Right);
+            if (top + i == selected) { Rounded.Fill(g, Active, Box(9, y + 1, 359, H - 2), 8 * ScaleFactor); }
+            if (row.Id == shown) { using var dot = new SolidBrush(Mint); g.FillEllipse(dot, Box(15, y + 15, 6, 6)); }
+            TextRenderer.DrawText(g, row.Title, Font, Box(26, y, 281, H), ForeColor, fmt);
+            TextRenderer.DrawText(g, row.Time, small, Box(308, y, 56, H), Muted, fmt | TextFormatFlags.Right);
         }
         if (MaxTop == 0) return;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var t = Thumb;
         using var p = new Pen(drag >= 0 ? Mint : hover ? Muted : Color.FromArgb(100, 110, 120), t.Width) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-        g.DrawLine(p, 378, t.Top + t.Width / 2f, 378, t.Bottom - t.Width / 2f);
+        g.DrawLine(p, Px(378), t.Top + t.Width / 2f, Px(378), t.Bottom - t.Width / 2f);
     }
-    int Hit(Point p) => p.X >= 9 && p.X < 370 && p.Y >= Y0 && p.Y < Bar.Bottom && top + (p.Y - Y0) / H < matches.Count ? top + (p.Y - Y0) / H : -1;
+    int Hit(Point p)
+    {
+        for (int i = 0; i < count && i + top < matches.Count; i++)
+            if (Box(9, Y0 + i * H, 361, H).Contains(p)) return top + i;
+        return -1;
+    }
     void ScrollRows(int delta) { selected = -1; pressed = -1; top = Math.Clamp(top + delta, 0, MaxTop); Invalidate(); }
     protected override void OnMouseWheel(MouseEventArgs e) => ScrollRows(-Math.Sign(e.Delta) * 2);
     protected override void OnMouseDown(MouseEventArgs e)
@@ -102,7 +127,7 @@ sealed class RecentBox : Popup
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (drag >= 0) { int travel = Bar.Height - Thumb.Height; int target = (int)Math.Round((e.Y - Y0 - drag) * MaxTop / (double)travel); ScrollRows(target - top); return; }
+        if (drag >= 0) { int travel = Bar.Height - Thumb.Height; int target = (int)Math.Round((e.Y - Bar.Top - drag) * MaxTop / (double)travel); ScrollRows(target - top); return; }
         bool across = Bar.Contains(e.Location) && MaxTop > 0;
         if (hover != across) { hover = across; Invalidate(Bar); }
         Cursor = across || Hit(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;

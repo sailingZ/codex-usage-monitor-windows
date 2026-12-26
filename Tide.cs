@@ -19,7 +19,7 @@ static class Tide
             g.FillEllipse(well, bounds);
             if (minutes > 0)
             {
-                float fraction = Math.Clamp(minutes / 300f, 0, 1), y = r * (1 - 2 * fraction);
+                float fraction = Math.Clamp(minutes / (Plan.Pro ? 10080f : 300f), 0, 1), y = r * (1 - 2 * fraction);
                 float amp = r * .046f * Math.Min(1, Math.Min(fraction, 1 - fraction) * 10);
                 using var mask = new GraphicsPath(); mask.AddEllipse(bounds); g.SetClip(mask);
                 using var wave = new GraphicsPath();

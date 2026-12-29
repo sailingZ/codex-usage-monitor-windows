@@ -47,7 +47,7 @@ sealed class RecentBox : ZoomPopup
     readonly TextBox search = new() { BorderStyle = BorderStyle.None, PlaceholderText = "搜索聊天标题" };
     readonly List<ChatRow> rows; readonly Action<string> open; readonly string shown;
     readonly List<ChatRow> matches = new();
-    const int Y0 = 85, H = 36;
+    readonly int Y0; const int H = 36;
     readonly Label zoomHint;
     readonly Panel field = new() { BackColor = Bg, Bounds = new Rectangle(12, 42, 366, 34) };
     readonly int count;
@@ -64,12 +64,22 @@ sealed class RecentBox : ZoomPopup
             return new Rectangle(Px(378) - w / 2, Bar.Top + (int)Math.Round((Bar.Height - h) * top / (double)Math.Max(1, MaxTop)), w, h);
         }
     }
-    public RecentBox(List<ChatRow> all, string current, Action<string> onOpen, bool locking = false)
+    public RecentBox(List<ChatRow> all, string current, Action<string> onOpen, bool locking = false, Action<string> start = null)
     {
         rows = all; shown = current; open = onOpen;
-        count = Math.Clamp(rows.Count, 2, 5); ClientSize = new Size(390, 98 + H * count);
+        int extra = !locking && start != null ? 42 : 0; Y0 = 85 + extra; field.Top += extra; count = Math.Clamp(rows.Count, 2, 5); ClientSize = new Size(390, 98 + extra + H * count);
         Header(locking ? "选择并锁定监控会话" : "最近聊天");
         zoomHint = Caption("", 174, 8, 116, 28, Muted, small, ContentAlignment.MiddleCenter);
+        if (extra > 0) {
+            void AddNew(string label, string mode, int x) {
+                var button = new SoftButton { Text = label, Bounds = new Rectangle(x,42,179,34), FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false, BackColor = Active, ForeColor = Mint, Font = small, Cursor = Cursors.Hand, TabStop = false };
+                button.FlatAppearance.BorderSize = 0;
+                button.Click += (_,_) => { Dismiss(); start("codex://threads/new?mode=" + mode); };
+                Controls.Add(button);
+            }
+            AddNew("＋ 新建 GPT","chat",12);
+            AddNew("＋ 新建 Codex","codex",199);
+        }
         field.Paint += (_, e) => Rounded.Fill(e.Graphics, Surface, field.ClientRectangle, 9 * ScaleFactor);
         search.BackColor = Surface; search.ForeColor = ForeColor;
         field.Controls.Add(search); Controls.Add(field);
@@ -167,5 +177,3 @@ sealed class RecentBox : ZoomPopup
     void Pick(int i) { if (i < 0 || i >= matches.Count) return; var row = matches[i]; Dismiss(); open(row.Id); }
     public override void OpenAt(Rectangle anchor) { base.OpenAt(anchor); if (!IsDisposed) search.Focus(); }
 }
-
-

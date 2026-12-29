@@ -1,6 +1,6 @@
 # Codex Usage Monitor for Windows
 
-CodexStrip is an unofficial Windows system tray and floating widget for OpenAI Codex. Track 5-hour and weekly quota, context window usage, and reset time. Click the widget to search and open recent local chats.
+CodexStrip is an unofficial Windows system tray and floating widget for OpenAI Codex. Track 5-hour and weekly quota, context window usage, and reset time. Click the widget to search recent chats or start a new GPT or Codex chat without specifying a project.
 
 ## Codex 用量监控悬浮球
 
@@ -8,7 +8,9 @@ Windows 托盘和悬浮球工具，中文界面。右键悬浮球或托盘图标
 
 [下载 Windows 版 / Download](https://github.com/sailingZ/codex-usage-monitor-windows/releases/latest) · [安装 .NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-解压后保留全部文件，运行 `CodexStrip.exe`。左键拖动，滚轮缩放，单击切换聊天。双击托盘图标可隐藏或显示悬浮球。
+解压后保留全部文件，运行 `CodexStrip.exe`。左键拖动，滚轮缩放，单击可切换聊天，或选择「新建 GPT」「新建 Codex」。新建时使用桌面端默认位置，不传入项目或路径。双击托盘图标可隐藏或显示悬浮球。
+
+需要桌面快捷方式时，右键单击解压后的 `CodexStrip.exe`，选择「发送到 → 桌面快捷方式」。Windows 11 可先选「显示更多选项」。
 
 右键悬浮球或托盘图标，点击「开机自启」即可切换。绿色表示已开启。更换安装目录前请先关闭自启，再从新位置重新启用。
 

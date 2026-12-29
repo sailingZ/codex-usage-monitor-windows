@@ -47,6 +47,9 @@ class Strip : ApplicationContext
                 if (pin != "") SelectThread(id);
             }
             catch { tray.ShowBalloonTip(3500, "Codex", "未能打开对话，请检查 Windows 的 codex 链接关联。", ToolTipIcon.Warning); }
+        }, start: uri => {
+            try { using var launch = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true }); }
+            catch { tray.ShowBalloonTip(3500, "Codex", "无法打开新聊天，请检查桌面端的 codex 链接关联。", ToolTipIcon.Warning); }
         });
         recent.OpenAt(orb.Bounds);
     }

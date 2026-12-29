@@ -1,3 +1,5 @@
+<img src="CodexStrip.png" alt="CodexStrip" width="80" height="80">
+
 # Codex Usage Monitor for Windows
 
 CodexStrip is an unofficial Windows system tray and floating widget for OpenAI Codex. Track 5-hour and weekly quota, context window usage, and reset time. Click the widget to search recent chats or start a new GPT or Codex chat without specifying a project.

@@ -16,12 +16,20 @@ Windows 托盘和悬浮球工具，中文界面。右键悬浮球或托盘图标
 
 右键悬浮球或托盘图标，点击「开机自启」即可切换。绿色表示已开启。更换安装目录前请先关闭自启，再从新位置重新启用。
 
+## 最近聊天与更新
+
+单击悬浮球，优先显示待处理、进行中、已完成未读的会话。绿点标记桌面端最近打开的本地对话。状态在打开列表时读取，部分审批、输入请求或旧版本记录可能无法识别。锁定监控后，切换聊天不会改变锁定目标。
+
+右键选择「检查更新」查询 GitHub 正式版，有新版时再次点击打开下载页。不会自动安装，也不会向 GitHub 发送聊天内容。
+
 ## 额度显示模式
 
 | 模式 | 上半圈和托盘上半部 | 水位和悬停倒计时 |
 | --- | --- | --- |
-| Pro（默认） | 本周剩余额度 | 距离周额度重置的时间 |
+| Pro（默认） | 本周剩余额度 | 水位表示今日预算消耗，悬停显示周额度重置倒计时 |
 | Plus | 5 小时剩余额度 | 距离 5 小时额度重置的时间 |
+
+Pro 每日预算按周额度的 1/7 估算，每天本地零点重新计数，超支时水面线变红。当天用掉周额度的 17% 就相当于用掉每日预算的 119%。这是用量参考，实际额度仍按周重置。首次启动、长时间离线或切换账号时估算可能不完整。升级时保留程序目录下的 `daily-usage.json` 以延续统计。
 
 下半圈始终显示当前会话的上下文占用估算。模式只改变显示方式，不会切换账号或订阅。实际可用的额度窗口由 Codex 返回。若只有周额度，请选 Pro。缺失或过期的额度显示为 `--`。
 
@@ -40,13 +48,13 @@ Install the .NET 8 Desktop Runtime on Windows, extract the ZIP to a writable fol
 
 Right-click the widget or tray icon and select **开机自启** to toggle launch at Windows sign-in for the current user. Green means enabled. Disable it before moving the app to another folder.
 
-Reads local Codex session logs and the chat index under `CODEX_HOME` or `~/.codex`. Recent chats open through `codex://threads/` links. No API key required. In the right-click panel, choose Pro (default) for weekly quota or Plus for the 5-hour window. This changes the upper ring and reset timer only, without changing your subscription. Missing data appears as `--`.
+Reads local Codex session logs and the chat index under `CODEX_HOME` or `~/.codex`. Recent chats open through `codex://threads/` links. No API key required. In the right-click panel, choose Pro (default) for weekly quota or Plus for the 5-hour window. Pro estimates daily spend against one seventh of the weekly quota. The waterline turns red above budget. The green dot follows the last local chat opened in Codex. Use 检查更新 to check GitHub Releases manually. You can switch display modes without changing your subscription. Missing data appears as `--`.
 
 Use the mouse wheel over the widget or settings panel to resize each independently. In recent chats and the session picker, scroll over the header or search box to zoom, or use Ctrl + wheel in the list. The wheel alone scrolls the list. Preferences are saved next to the executable.
 
 ## 额度刷新 / Quota refresh
 
-每 3 秒检查一次本地日志。点击「刷新」、额度重置或数据超过 5 分钟未更新时，工具会通过已登录的 Codex 查询账户额度。面板显示数据来源和时间。查询失败时保留可用的本地记录或缓存，过期额度显示为 `--`。自动模式按 Codex 索引中的用户会话活动时间选择，排除后台审核和子代理。索引不可用时按日志来源和事件时间识别。它无法直接读取前台标签页，多个会话同时运行时可右键「选择并锁定」固定目标。
+每 3 秒检查一次本地日志。点击「刷新」、额度重置或数据超过 5 分钟未更新时，工具会通过已登录的 Codex 查询账户额度。面板显示数据来源和时间。查询失败时保留可用的本地记录或缓存，过期额度显示为 `--`。自动模式优先读取 Codex 桌面端保存的最近打开页面。无法唯一识别时按最近活动选择用户会话，排除后台审核和子代理。多个会话同时运行时可右键「选择并锁定」固定目标。
 
 上下文按最近一次用量记录的总 token 数除以上下文窗口估算，不累加历史请求。压缩完成后，在新用量记录写入前显示 `--`。
 

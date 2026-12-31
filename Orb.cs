@@ -128,12 +128,15 @@ sealed class Orb : Form
         return (int)((Math.Max(0, reset - now) + 59) / 60);
     }
     int Remaining() => Minutes(resetAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-    public void UpdateValues(string a, string b, string hint, long reset = 0)
+    bool lastPro;
+    int dailyPercent = -1;
+    public void UpdateValues(string a, string b, string hint, long reset = 0, int daily = -1)
     {
         resetAt = reset;
         var s = hint + "\n单击切换聊天 · 拖动移动 · 滚轮缩放 · 右键设置";
         if (tip.GetToolTip(this) != s) tip.SetToolTip(this, s);
-        if (five == a && ctx == b && lastMinute == Remaining()) return; five = a; ctx = b; if (Visible) DrawOrb();
+        bool changed = dailyPercent != daily; dailyPercent = daily;
+        if (!changed && lastPro == Plan.Pro && five == a && ctx == b && lastMinute == Remaining()) return; five = a; ctx = b; if (Visible) DrawOrb();
     }
     public static Bitmap RenderOrb(int d, string upper, string lower)
     {
@@ -171,7 +174,7 @@ sealed class Orb : Form
             var rect = new RectangleF(inset, inset, d - 2 * inset, d - 2 * inset);
             int dir = i == 0 ? 1 : -1; float start = 180 + dir * 9;
             using var pen = new Pen(Color.FromArgb(balanced ? 135 : 85, 91, 101, 107), w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            g.DrawArc(pen, rect, start, dir * 162);
+            g.DrawArc(pen,rect,start,dir*162);
             if (!ok || pct == 0) continue;
             pen.Color = balanced ? (i == 1 ? Color.FromArgb(215, 230, 234, 236) : pct < 10 ? Color.FromArgb(245, 250, 114, 103) : pct < 30 ? Color.FromArgb(242, 251, 181, 89) : Color.FromArgb(243, 115, 228, 155)) : i == 1 ? Color.FromArgb(160, 221, 226, 228) : pct < 10 ? Color.FromArgb(218, 219, 134, 122) : pct < 30 ? Color.FromArgb(210, 216, 177, 116) : Color.FromArgb(210, 141, 202, 174);
             g.DrawArc(pen, rect, start, dir * 162 * pct / 100f);
@@ -181,7 +184,7 @@ sealed class Orb : Form
     void DrawOrb()
     {
         using var img = Style == "classic" ? RenderOrb(Width, five, ctx) : RenderMinimal(Width, five, ctx, Style == "balanced");
-        lastMinute = Remaining(); Tide.Paint(img, lastMinute, hover, Style);
+        lastPro = Plan.Pro; lastMinute = Remaining(); Tide.Paint(img, lastMinute, hover, Style, dailyPercent);
         var dc = CreateCompatibleDC(IntPtr.Zero); var bitmap = img.GetHbitmap(Color.FromArgb(0)); var previous = SelectObject(dc, bitmap);
         try
         {
@@ -192,11 +195,3 @@ sealed class Orb : Form
     }
     protected override void Dispose(bool disposing) { if (disposing) { watch.Dispose(); tip.Dispose(); } base.Dispose(disposing); }
 }
-
-
-
-
-
-
-
-

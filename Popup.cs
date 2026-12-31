@@ -212,6 +212,32 @@ sealed class SettingsBox : ZoomPopup
     }
     readonly Label stamp;
     readonly Button reload;
+    readonly Button update;
+    bool available;
+    async void CheckUpdate()
+    {
+        if (available)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ReleaseCheck.Latest) { UseShellExecute = true }); }
+            catch { update.Text = "重试打开"; }
+            return;
+        }
+        update.Enabled = false;
+        update.Text = "检查中…";
+        try
+        {
+            var latest = await ReleaseCheck.LatestVersion();
+            if (IsDisposed || Disposing) return;
+            available = latest > ReleaseCheck.Installed;
+            update.Text = available ? $"新版 {latest} ↗" : "已是最新";
+            Mark(update, available);
+        }
+        catch (Exception)
+        {
+            if (!IsDisposed && !Disposing) update.Text = "失败 · 重试";
+        }
+        finally { if (!IsDisposed && !Disposing) update.Enabled = true; }
+    }
     public void RefreshStatus(string text, bool running)
     {
         stamp.Text = text; reload.Text = running ? "刷新中…" : "刷新"; reload.Enabled = !running;
@@ -244,8 +270,9 @@ sealed class SettingsBox : ZoomPopup
         void Highlight() { Mark(pro, Plan.Pro); Mark(plus, !Plan.Pro); Invalidate(); }
         void Pick(bool value) { if (Plan.Pro != value) { Plan.Select(value); Highlight(); refresh(); } }
         Highlight();
-        stamp = Caption("", 122, 8, 138, 28, Muted, small, ContentAlignment.MiddleCenter); reload = ActionButton("刷新", 14, 328, 162, 34, refresh);
-        ActionButton("退出", 184, 328, 162, 34, () => { Dismiss(); quit(); });
+        stamp = Caption("", 122, 8, 138, 28, Muted, small, ContentAlignment.MiddleCenter); reload = ActionButton("刷新", 14, 328, 106, 34, refresh);
+        update = ActionButton("检查更新", 127, 328, 106, 34, CheckUpdate);
+        ActionButton("退出", 240, 328, 106, 34, () => { Dismiss(); quit(); });
         Sync();
         SetupZoom("panel-zoom.txt");
     }

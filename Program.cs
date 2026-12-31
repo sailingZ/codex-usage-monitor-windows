@@ -36,15 +36,23 @@ class Strip : ApplicationContext
         settings.OpenAt(anchor);
     }
     RecentBox recent;
-    void OpenRecent()
+    bool opening;
+    async void OpenRecent()
     {
         if (recent != null && !recent.IsDisposed) { recent.Close(); return; }
-        recent = new RecentBox(chats, shown, id =>
+        if (opening) return;
+        opening = true;
+        var snapshot = chats;
+        List<ChatRow> ordered;
+        try { ordered = await Task.Run(() => History.Prioritize(root, snapshot)); }
+        catch { ordered = snapshot; }
+        finally { opening = false; }
+        if (closed || settings is {Visible:true} || recent is {IsDisposed:false}) return;
+        recent = new RecentBox(ordered, History.ActiveThread(root, ordered), id =>
         {
             try
             {
                 using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(History.Link(id)) { UseShellExecute = true });
-                if (pin != "") SelectThread(id);
             }
             catch { tray.ShowBalloonTip(3500, "Codex", "未能打开对话，请检查 Windows 的 codex 链接关联。", ToolTipIcon.Warning); }
         }, start: uri => {
@@ -145,14 +153,15 @@ class Strip : ApplicationContext
             title = chats.FirstOrDefault(c => c.Id == id)?.Title ?? (selected == "" ? "暂无对话" : "锁定的会话不可用");
             values = v;
             if (settings is { IsDisposed: false, Visible: true }) settings.UpdateMonitor(v, title, pin != "");
-            var mode = selected == "" ? "最近会话" : "已锁定";
+            var mode = selected == "" ? "自动识别" : "已锁定";
             string top = Plan.Pro ? v[2] : v[1];
             string label = Plan.Pro ? "Pro · 本周" : "Plus · 5 小时";
             string other = Plan.Pro ? $"5 小时剩余 {v[1]}" : $"本周剩余 {v[2]}";
             SetIcon(top, v[0]);
             string shortTitle = title.Length > 40 ? title[..40] + "…" : title;
             var hint = $"Codex  {label}剩余 {top}\n下半圈 · 上下文 {v[0]}    {other}\n{mode} · {shortTitle}\n{syncStatus}";
-            orb.UpdateValues(top, v[0], hint, Plan.Pro ? weekReset : reset); if (hint != tray.Text) tray.Text = hint;
+            var daily = DailyUsage.Read(v[2], weekReset, at);
+            orb.UpdateValues(top, v[0], hint + (Plan.Pro ? "\n" + daily.Hint : ""), Plan.Pro ? weekReset : reset, daily.Percent); if (hint != tray.Text) tray.Text = hint;
         }
         catch (Exception) { if (!closed) Status("读取失败，请重试", false); }
         finally { busy = false; if (!closed && (pending || selected != pin)) { bool next = pending; pending = false; RefreshData(next); } }

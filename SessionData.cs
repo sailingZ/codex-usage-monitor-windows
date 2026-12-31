@@ -165,7 +165,8 @@ static class SessionData
         var choices = History.Load(Path.Combine(root, "..", "state_5.sqlite")) ?? Fallback(root, files);
         var allowed = choices.Select(c => c.Id).ToHashSet();
         var recent = choices.Take(3).Select(c => c.Id).ToHashSet();
-        string id = selected != "" ? selected : choices.FirstOrDefault()?.Id ?? "";
+        string id = selected != "" ? selected : History.ActiveThread(root, choices);
+        if (id == "") id = choices.FirstOrDefault()?.Id ?? "";
         var v = new[] { "--", "--", "--" };
         long reset = 0, weekReset = 0;
         DateTimeOffset latest = DateTimeOffset.MinValue;

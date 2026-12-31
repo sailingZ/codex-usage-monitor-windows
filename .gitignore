@@ -10,3 +10,4 @@ recent-zoom.txt
 *.jsonl
 *.sqlite*
 .env*
+daily-usage.json*

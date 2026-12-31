@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
-record ChatRow(string Id, string Title, string Time);
-static class History
+enum ChatState { Attention, Running, Unread, Normal }
+record ChatRow(string Id, string Title, string Time, ChatState State = ChatState.Normal);
+static partial class History
 {
     [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] static extern int sqlite3_open_v2([MarshalAs(UnmanagedType.LPUTF8Str)] string file, out IntPtr db, int flags, IntPtr vfs);
     [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] static extern int sqlite3_prepare_v2(IntPtr db, [MarshalAs(UnmanagedType.LPUTF8Str)] string sql, int len, out IntPtr st, IntPtr tail);
@@ -118,13 +119,41 @@ sealed class RecentBox : ZoomPopup
             if (top + i == selected) { Rounded.Fill(g, Active, Box(9, y + 1, 359, H - 2), 8 * ScaleFactor); }
             if (row.Id == shown) { using var dot = new SolidBrush(Mint); g.FillEllipse(dot, Box(15, y + 15, 6, 6)); }
             TextRenderer.DrawText(g, row.Title, Font, Box(26, y, 281, H), ForeColor, fmt);
-            TextRenderer.DrawText(g, row.Time, small, Box(308, y, 56, H), Muted, fmt | TextFormatFlags.Right);
+            if (row.State == ChatState.Normal)
+                TextRenderer.DrawText(g, row.Time, small, Box(308, y, 56, H), Muted, fmt | TextFormatFlags.Right);
+            else DrawState(g, row.State, y);
         }
         if (MaxTop == 0) return;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var t = Thumb;
         using var p = new Pen(drag >= 0 ? Mint : hover ? Muted : Color.FromArgb(100, 110, 120), t.Width) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
         g.DrawLine(p, Px(378), t.Top + t.Width / 2f, Px(378), t.Bottom - t.Width / 2f);
+    }
+    void DrawState(Graphics g, ChatState state, int y)
+    {
+        var (color, label) = state switch {
+            ChatState.Attention => (Color.FromArgb(255,192,99), "待处理"),
+            ChatState.Running => (Mint, "进行中"),
+            _ => (Color.FromArgb(143,198,255), "已完成")
+        };
+        var saved = g.Save();
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TranslateTransform(Px(314), Px(y+18));
+        g.ScaleTransform(ScaleFactor,ScaleFactor);
+        using var pen = new Pen(color, 1.55f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+        if (state == ChatState.Running) {
+            g.DrawArc(pen,-5,-5,10,10,-60,245);
+            g.DrawArc(pen,-5,-5,10,10,213,22);
+        } else if (state == ChatState.Attention) {
+            g.DrawEllipse(pen,-5.5f,-5.5f,11,11);
+            g.DrawLine(pen,0,-2.6f,0,.3f);
+            g.DrawLine(pen,0,2.6f,0,2.7f);
+        } else {
+            g.DrawLine(pen,-5,0,-1,3.5f);
+            g.DrawLine(pen,-1,3.5f,5,-3.5f);
+        }
+        g.Restore(saved);
+        TextRenderer.DrawText(g,label,small,Box(322,y,44,H),color,TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.Right);
     }
     int Hit(Point p)
     {
